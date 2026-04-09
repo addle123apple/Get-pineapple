@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>鳳梨大作戰：音樂完全版</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: linear-gradient(to bottom, #87CEEB, #FFF9C4);
+            font-family: 'PingFang TC', 'Heiti TC', 'Microsoft JhengHei', sans-serif;
+            touch-action: none;
+            user-select: none;
+        }
+
+        #game-container { position: relative; width: 100vw; height: 100vh; }
+
+        #player {
+            position: absolute;
+            bottom: 40px;
+            left: 50%;
+            font-size: 80px; 
+            transform: translateX(-50%);
+            z-index: 10;
+        }
+
+        .item { position: absolute; font-size: 60px; will-change: transform; }
+
+        .special-pineapple {
+            animation: glow 0.5s infinite alternate, spin 2s infinite linear;
+        }
+
+        @keyframes glow {
+            from { filter: drop-shadow(0 0 5px #fff); transform: scale(1); }
+            to { filter: drop-shadow(0 0 20px #FFD700); transform: scale(1.2); }
+        }
+
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+        #score-board {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            font-size: 28px;
+            font-weight: bold;
+            color: #333;
+            background: rgba(255,255,255,0.8);
+            padding: 10px 25px;
+            border-radius: 30px;
+            z-index: 20;
+        }
+
+        /* 靜音按鈕 */
+        #mute-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            font-size: 30px;
+            background: rgba(255,255,255,0.8);
+            border: none;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            cursor: pointer;
+            z-index: 30;
+        }
+
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: rgba(0,0,0,0.85);
+            color: white;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            text-align: center;
+        }
+
+        .overlay h1 { font-size: 45px; margin-bottom: 10px; }
+        .overlay button {
+            padding: 15px 50px;
+            font-size: 24px;
+            background-color: #FBC02D;
+            color: #333;
+            border: none;
+            border-radius: 40px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="score-board">得分: 0</div>
+    <button id="mute-btn" onclick="toggleMute()">🔊</button>
+    <div id="player">🧺</div>
+
+    <div id="start-overlay" class="overlay">
+        <h1>🍍 鳳梨大作戰 🌈</h1>
+        <p>接住 🍍(10分) 與 🌈(50分)<br>避開 🪨 💣 💩<br>遊戲包含輕快背景音樂 🎶</p>
+        <button onclick="startGame()">開始遊戲</button>
+    </div>
+
+    <div id="gameover-overlay" class="overlay" style="display: none;">
+        <h1>💥 完蛋了！ 💥</h1>
+        <p id="final-score" style="font-size: 30px;">你的得分: 0</p>
+        <button onclick="startGame()">再試一次</button>
+    </div>
+</div>
+
+<script>
+    const container = document.getElementById('game-container');
+    const player = document.getElementById('player');
+    const scoreBoard = document.getElementById('score-board');
+    const startOverlay = document.getElementById('start-overlay');
+    const gameoverOverlay = document.getElementById('gameover-overlay');
+    const finalScoreDisplay = document.getElementById('final-score');
+    const muteBtn = document.getElementById('mute-btn');
+
+    let score = 0;
+    let isGameRunning = false;
+    let playerX = window.innerWidth / 2;
+    let gameLoopInterval;
+    let audioCtx;
+    let masterGain;
+    let isMuted = false;
+    let bgmInterval;
+
+    // 初始化音訊
+    function initAudio() {
+        if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            masterGain = audioCtx.createGain();
+            masterGain.connect(audioCtx.destination);
+        }
+    }
+
+    function toggleMute() {
+        isMuted = !isMuted;
+        if (masterGain) masterGain.gain.value = isMuted ? 0 : 1;
+        muteBtn.innerText = isMuted ? '🔇' : '🔊';
+    }
+
+    // 音效合成
+    function playSound(type) {
+        if (!audioCtx || isMuted) return;
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.connect(g);
+        g.connect(masterGain);
+        const now = audioCtx.currentTime;
+
+        if (type === 'score') {
+            osc.frequency.setValueAtTime(880, now);
+            g.gain.setValueAtTime(0.1, now);
+            g.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+            osc.start(); osc.stop(now + 0.2);
+        } else if (type === 'special') {
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(440, now);
+            osc.frequency.linearRampToValueAtTime(880, now + 0.1);
+            osc.frequency.linearRampToValueAtTime(1320, now + 0.2);
+            g.gain.setValueAtTime(0.05, now);
+            g.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+            osc.start(); osc.stop(now + 0.3);
+        } else if (type === 'fail') {
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(110, now);
+            g.gain.setValueAtTime(0.2, now);
+            g.gain.linearRampToValueAtTime(0, now + 0.5);
+            osc.start(); osc.stop(now + 0.5);
+        }
+    }
+
+    // 背景音樂旋律 (簡單的 8-bit 循環)
+    function playBGM() {
+        if (!isGameRunning || isMuted) return;
+        const notes = [261.63, 293.66, 329.63, 349.23, 392.00, 329.63, 261.63, 392.00];
+        let step = 0;
+        
+        bgmInterval = setInterval(() => {
+            if (!isGameRunning) { clearInterval(bgmInterval); return; }
+            const osc = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(notes[step], audioCtx.currentTime);
+            osc.connect(g);
+            g.connect(masterGain);
+            g.gain.setValueAtTime(0.03, audioCtx.currentTime);
+            g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.4);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.4);
+            step = (step + 1) % notes.length;
+        }, 500);
+    }
+
+    const moveHandler = (e) => {
+        if (!isGameRunning) return;
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        playerX = clientX;
+        const limit = 40; 
+        if (playerX < limit) playerX = limit;
+        if (playerX > window.innerWidth - limit) playerX = window.innerWidth - limit;
+        player.style.left = playerX + 'px';
+    };
+
+    window.addEventListener('mousemove', moveHandler);
+    window.addEventListener('touchmove', moveHandler, { passive: false });
+
+    function startGame() {
+        initAudio();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        score = 0;
+        isGameRunning = true;
+        scoreBoard.innerText = `得分: ${score}`;
+        startOverlay.style.display = 'none';
+        gameoverOverlay.style.display = 'none';
+        document.querySelectorAll('.item').forEach(i => i.remove());
+        if (gameLoopInterval) clearInterval(gameLoopInterval);
+        gameLoopInterval = setInterval(createItem, 900);
+        if (bgmInterval) clearInterval(bgmInterval);
+        playBGM();
+    }
+
+    function gameOver() {
+        isGameRunning = false;
+        clearInterval(gameLoopInterval);
+        clearInterval(bgmInterval);
+        playSound('fail');
+        finalScoreDisplay.innerText = `你的得分: ${score}`;
+        gameoverOverlay.style.display = 'flex';
+    }
+
+    function createItem() {
+        if (!isGameRunning) return;
+        const item = document.createElement('div');
+        item.className = 'item';
+        const rand = Math.random();
+        let type = rand > 0.4 ? 'good' : (rand > 0.1 ? 'bad' : 'special');
+        item.innerText = type === 'good' ? '🍍' : (type === 'special' ? '🌈' : ['🪨', '💣', '💩'][Math.floor(Math.random()*3)]);
+        if(type === 'special') item.classList.add('special-pineapple');
+        item.style.left = Math.random() * (window.innerWidth - 70) + 'px';
+        item.style.top = '-80px'; 
+        container.appendChild(item);
+        let posY = -80;
+        const speed = 2.5 + Math.random() * 2.5; 
+
+        function fall() {
+            if (!isGameRunning) { item.remove(); return; }
+            posY += speed;
+            item.style.top = posY + 'px';
+            const p = player.getBoundingClientRect();
+            const i = item.getBoundingClientRect();
+            if (i.bottom >= p.top + 25 && i.right >= p.left + 15 && i.left <= p.right - 15 && i.top <= p.bottom) {
+                item.remove();
+                if (type === 'bad') { gameOver(); return; }
+                score += (type === 'special' ? 50 : 10);
+                playSound(type === 'special' ? 'special' : 'score');
+                scoreBoard.innerText = `得分: ${score}`;
+                return;
+            }
+            if (posY > window.innerHeight) item.remove(); else requestAnimationFrame(fall);
+        }
+        requestAnimationFrame(fall);
+    }
+</script>
+
+</body>
+</html>
